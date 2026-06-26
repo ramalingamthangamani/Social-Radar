@@ -127,6 +127,7 @@ def fetch_reddit_trends(
     *,
     subreddits: tuple[str, ...] = DEFAULT_SUBREDDITS,
     per_listing_limit: int = DEFAULT_LIMIT,
+    query: str | None = None,
 ) -> list[dict[str, Any]]:
     """
     Fetch trending posts from one or more subreddits.
@@ -146,6 +147,40 @@ def fetch_reddit_trends(
 
     trends: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
+
+    normalized_query = (query or "").strip().lstrip("#")
+
+    if normalized_query:
+        try:
+            submissions = list(
+                reddit.subreddit("all").search(
+                    normalized_query,
+                    sort="hot",
+                    time_filter="week",
+                    limit=max(per_listing_limit * len(subreddits), 25),
+                )
+            )
+        except Exception as exc:
+            raise RedditAPIError(f"Failed to search Reddit for {normalized_query}: {exc}") from exc
+
+        for submission in submissions:
+            try:
+                subreddit_name = str(getattr(submission, "subreddit", "") or "all")
+                normalized = _normalize_post(submission, subreddit_name)
+                normalized["keyword"] = f"#{normalized_query}" if query and query.strip().startswith("#") else normalized_query.title()
+            except Exception:
+                continue
+
+            if normalized["source_url"] in seen_urls:
+                continue
+            seen_urls.add(normalized["source_url"])
+            trends.append(normalized)
+
+        trends.sort(
+            key=lambda item: (item["engagement"], item["mentions"], item["created_at"]),
+            reverse=True,
+        )
+        return trends
 
     for subreddit_name in subreddits:
         subreddit = reddit.subreddit(subreddit_name)

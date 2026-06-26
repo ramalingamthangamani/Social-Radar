@@ -9,6 +9,17 @@ export interface HotspotData {
   lng: number;
   score: number;
   category: string;
+  dominant_category?: string;
+  trend_count?: number;
+  top_trends?: Array<{
+    keyword: string;
+    title: string;
+    platform: string;
+    score: number;
+    category: string;
+  }>;
+  category_mix?: Record<string, number>;
+  platform_mix?: Record<string, number>;
 }
 
 export interface MapHotspotsResponse {

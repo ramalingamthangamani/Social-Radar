@@ -51,6 +51,18 @@ _STOPWORDS = {
     "youtube",
 }
 
+_CATEGORY_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Politics", re.compile(r"\b(election|president|prime minister|modi|trump|senate|parliament|policy|government|politic|vote)\b", re.I)),
+    ("Sports", re.compile(r"\b(match|league|cup|goal|cricket|football|nba|ipl|fifa|tennis|sport)\b", re.I)),
+    ("Entertainment", re.compile(r"\b(movie|film|actor|music|show|celebrity|netflix|trailer|hollywood|bollywood)\b", re.I)),
+    ("Technology", re.compile(r"\b(ai|tech|software|chip|openai|google|microsoft|startup|robot|cyber)\b", re.I)),
+    ("Finance", re.compile(r"\b(stock|market|finance|bank|ipo|inflation|bitcoin|crypto|economy|trade)\b", re.I)),
+    ("Health", re.compile(r"\b(health|disease|virus|vaccine|hospital|medical|doctor|wellness)\b", re.I)),
+    ("Lifestyle", re.compile(r"\b(style|travel|food|fashion|home|culture|family|life)\b", re.I)),
+    ("Emergencies", re.compile(r"\b(fire|flood|earthquake|storm|explosion|evacuation|crash|disaster|war|attack|ceasefire)\b", re.I)),
+    ("Memes", re.compile(r"\b(meme|viral|funny|joke|lol|laugh|shitpost)\b", re.I)),
+)
+
 _COUNTRY_ALIASES: dict[str, set[str]] = {
     "india": {"india", "in"},
     "in": {"india", "in"},
@@ -196,6 +208,14 @@ def _country_match_keys(country_name: str) -> set[str]:
 def _display_country_name(country_name: str) -> str:
     key = normalize_country(country_name).lower()
     return _DISPLAY_COUNTRY_NAMES.get(key, normalize_country(country_name))
+
+
+def _infer_category(row: dict[str, Any]) -> str:
+    text = f"{row.get('title', '')} {row.get('keyword', '')}"
+    for category, pattern in _CATEGORY_RULES:
+        if pattern.search(text):
+            return category
+    return "General"
 
 
 def resolve_country_coord_key(country_name: str) -> str | None:
@@ -591,17 +611,41 @@ def build_map_hotspots(rows: list[dict[str, Any]], country_coords: dict[str, dic
                 "count": 0,
                 "score_total": 0.0,
                 "top_keyword": str(row.get("keyword", "Trending") or "Trending"),
+                "category_counts": Counter(),
+                "platform_counts": Counter(),
+                "trends": [],
             },
         )
+        score = float(row.get("score", 0.0) or 0.0)
+        category = _infer_category(row)
+        platform = str(row.get("platform", "Unknown") or "Unknown")
+
         entry["count"] += 1
-        entry["score_total"] += float(row.get("score", 0.0) or 0.0)
-        if float(row.get("score", 0.0) or 0.0) >= float(entry["score_total"] / max(entry["count"], 1)):
+        entry["score_total"] += score
+        entry["category_counts"][category] += 1
+        entry["platform_counts"][platform] += 1
+        entry["trends"].append(
+            {
+                "keyword": str(row.get("keyword", "Signal") or "Signal"),
+                "title": str(row.get("title", "") or ""),
+                "platform": platform,
+                "score": round(score, 2),
+                "category": category,
+            }
+        )
+        if score >= float(entry["score_total"] / max(entry["count"], 1)):
             entry["top_keyword"] = str(row.get("keyword", "Trending") or "Trending")
 
     hotspots = []
     for display_name, entry in grouped.items():
         coords = country_coords[entry["coord_key"]]
         average_score = float(entry["score_total"]) / max(int(entry["count"]), 1)
+        top_trends = sorted(
+            entry["trends"],
+            key=lambda item: float(item["score"]),
+            reverse=True,
+        )[:4]
+        dominant_category = entry["category_counts"].most_common(1)[0][0] if entry["category_counts"] else "General"
         hotspots.append(
             {
                 "country": display_name,
@@ -609,6 +653,11 @@ def build_map_hotspots(rows: list[dict[str, Any]], country_coords: dict[str, dic
                 "lng": coords["lng"],
                 "score": round((average_score * 0.75) + min(entry["count"], 10) * 2.5, 2),
                 "category": entry["top_keyword"],
+                "dominant_category": dominant_category,
+                "trend_count": int(entry["count"]),
+                "top_trends": top_trends,
+                "category_mix": dict(entry["category_counts"].most_common(5)),
+                "platform_mix": dict(entry["platform_counts"].most_common(5)),
             }
         )
 

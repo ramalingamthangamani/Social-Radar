@@ -5,6 +5,12 @@ from typing import Any, Callable
 
 from app.services.platform_discovery_service import build_platform_discovery_trends
 from app.services.reddit_rss_service import fetch_reddit_rss_trends
+from app.services.reddit_service import fetch_reddit_trends
+from app.services.social_api_service import (
+    fetch_facebook_trends,
+    fetch_instagram_trends,
+    fetch_x_trends,
+)
 from app.services.youtube_service import fetch_youtube_trends
 
 logger = logging.getLogger(__name__)
@@ -43,6 +49,16 @@ def _normalize_item(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _fetch_reddit_with_fallback(query: str | None) -> list[dict[str, Any]]:
+    try:
+        items = fetch_reddit_trends(query=query, per_listing_limit=10)
+        if items:
+            return items
+    except Exception as exc:
+        logger.warning("[LIVE] Reddit API failed; falling back to RSS: %s", exc)
+    return fetch_reddit_rss_trends(query=query)
+
+
 def fetch_live_trends(
     *,
     platform: str | None = None,
@@ -64,12 +80,15 @@ def fetch_live_trends(
     )
 
     fetchers: dict[str, Callable[[], list[dict[str, Any]]]] = {
-        "reddit": lambda: fetch_reddit_rss_trends(query=normalized_query or None),
+        "reddit": lambda: _fetch_reddit_with_fallback(normalized_query or None),
         "youtube": lambda: fetch_youtube_trends(
             topics=(normalized_query.lstrip("#").lower(),) if normalized_query else None,
             search_query=normalized_query or None,
             limit=20,
         ),
+        "x": lambda: fetch_x_trends(query=normalized_query or None, limit=20),
+        "instagram": lambda: fetch_instagram_trends(query=normalized_query or None, limit=20),
+        "facebook": lambda: fetch_facebook_trends(query=normalized_query or None, limit=20),
     }
 
     combined_results: list[dict[str, Any]] = []
@@ -106,7 +125,11 @@ def fetch_live_trends(
                 continue
 
     discovery_platforms = [
-        key for key in ("x", "instagram", "facebook") if key in platform_keys
+        key
+        for key in ("x", "instagram", "facebook")
+        if key in platform_keys
+        and normalized_query
+        and not any(str(item.get("platform", "")).lower() == ("x" if key == "x" else key) for item in combined_results)
     ]
     if normalized_query and discovery_platforms:
         combined_results.extend(

@@ -169,11 +169,11 @@ export default function DashboardPage() {
               </div>
               <div>
                 <div className="tactical-label">Regions</div>
-                <h2 className="text-xl font-semibold">Global Activity Map</h2>
+                <h2 className="text-xl font-semibold">Intelligent World Trend Map</h2>
               </div>
             </div>
             <div className="rounded-full border border-green-glow/20 bg-green-glow/10 px-3 py-1.5 text-xs uppercase tracking-[0.22em] text-green-glow">
-              Live
+              Multi-trend
             </div>
           </div>
           <div className="relative z-10 mt-2 h-[24rem] w-full rounded-[24px] border border-card-border/70 bg-black/20 p-1">

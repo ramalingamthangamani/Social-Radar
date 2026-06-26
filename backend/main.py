@@ -652,7 +652,7 @@ def read_reddit_trends(
     Always returns valid JSON array (empty if feeds unavailable).
     """
     try:
-        trends = fetch_reddit_rss_trends(query=q)
+        trends = fetch_live_trends(platform="reddit", query=q)
         logger.info("✓ /api/trends/reddit returned %d trend(s)", len(trends))
         return trends
     except Exception as exc:
@@ -906,6 +906,11 @@ class HotspotData(BaseModel):
     lng: float
     score: float
     category: str
+    dominant_category: str = "General"
+    trend_count: int = 0
+    top_trends: list[dict[str, object]] = Field(default_factory=list)
+    category_mix: dict[str, int] = Field(default_factory=dict)
+    platform_mix: dict[str, int] = Field(default_factory=dict)
 
 class AlertData(BaseModel):
     id: str
